@@ -47,7 +47,10 @@ public:
         order_.push_back(page);  // back = most recent
         pos_[page] = std::prev(order_.end());
     }
-    int Evict() override { return order_.front(); }
+    int Evict() override {
+        if (order_.empty()) throw std::runtime_error("LruPolicy::Evict on empty pool");
+        return order_.front();
+    }
     void Remove(int page) override {
         auto it = pos_.find(page);
         if (it != pos_.end()) {
@@ -79,14 +82,20 @@ public:
             ref_[it->second] = 1;
             return;
         }
-        int frame;
-        if (pending_frame_ != -1) {  // frame freed by the last eviction
+        int frame = -1;
+        if (pending_frame_ != -1 && ring_[pending_frame_] == -1) {  // frame freed by the last eviction
             frame = pending_frame_;
             pending_frame_ = -1;
         } else {  // fill free frames in order
-            frame = 0;
-            while (frame < frames_ && ring_[frame] != -1) ++frame;
+            pending_frame_ = -1;
+            for (int i = 0; i < frames_; ++i) {
+                if (ring_[i] == -1) {
+                    frame = i;
+                    break;
+                }
+            }
         }
+        if (frame == -1) throw std::runtime_error("ClockPolicy::RecordAccess on full pool");
         ring_[frame] = page;
         ref_[frame] = 1;
         frame_of_[page] = frame;
@@ -94,6 +103,7 @@ public:
     }
 
     int Evict() override {
+        if (size_ == 0) throw std::runtime_error("ClockPolicy::Evict on empty pool");
         while (true) {
             if (ref_[hand_] == 1) {
                 ref_[hand_] = 0;
@@ -146,6 +156,7 @@ public:
     }
 
     int Evict() override {
+        if (history_.empty()) throw std::runtime_error("Lru2Policy::Evict on empty pool");
         int victim = -1;
         long long best_key = 0;
         bool best_single = false;
@@ -223,6 +234,9 @@ public:
     }
 
     int Evict() override {
+        if (T1.empty() && T2.empty()) {
+            throw std::runtime_error("ArcPolicy::Evict on empty pool");
+        }
         bool ghost_hit = In(B1, incoming_) || In(B2, incoming_);
         // Case IV drop: |T1| = c and B1 empty -> LRU of T1 is dropped
         // outright (not moved to a ghost list). Counts as an eviction.
@@ -273,6 +287,12 @@ public:
     }
 
     std::size_t Size() const override { return T1.size() + T2.size(); }
+
+    double p() const { return p_; }
+    std::size_t t1_size() const { return T1.size(); }
+    std::size_t t2_size() const { return T2.size(); }
+    std::size_t b1_size() const { return B1.size(); }
+    std::size_t b2_size() const { return B2.size(); }
 
 private:
     using List = std::list<int>;

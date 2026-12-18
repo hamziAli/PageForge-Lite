@@ -1,8 +1,14 @@
 #pragma once
 
 #include <algorithm>
+#include <cstdint>
 #include <functional>
+#include <limits>
 #include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <unordered_set>
 #include <vector>
 
 // Every index page touch is reported through this sink as one buffer-pool
@@ -72,6 +78,46 @@ public:
     long long doublings() const { return doublings_; }
     long long gets_found() const { return gets_found_; }
 
+    // Read-only invariant check for testing (emits no page accesses).
+    bool VerifyInvariants(std::string* err = nullptr) const {
+        auto fail = [&](const std::string& msg) {
+            if (err) *err = msg;
+            return false;
+        };
+        if (global_depth_ < 1 || global_depth_ >= 31) {
+            return fail("invalid global_depth");
+        }
+        std::size_t expected_dir = std::size_t{1} << global_depth_;
+        if (directory_.size() != expected_dir) {
+            return fail("directory size mismatch");
+        }
+        std::map<int, std::size_t> ref_counts;
+        for (std::size_t i = 0; i < directory_.size(); ++i) {
+            int p = directory_[i];
+            auto it = buckets_.find(p);
+            if (it == buckets_.end()) return fail("dangling directory pointer");
+            ++ref_counts[p];
+            const Bucket& b = it->second;
+            if (b.local_depth < 1 || b.local_depth > global_depth_) {
+                return fail("invalid bucket local_depth");
+            }
+            unsigned mask = (1u << b.local_depth) - 1u;
+            for (int key : b.keys) {
+                if ((static_cast<unsigned>(key) & mask) != (static_cast<unsigned>(i) & mask)) {
+                    return fail("key low bits do not match directory index");
+                }
+            }
+        }
+        for (const auto& [page, b] : buckets_) {
+            if (b.keys.size() > kBucketCapacity) return fail("bucket overflow");
+            std::size_t expected_refs = std::size_t{1} << (global_depth_ - b.local_depth);
+            if (ref_counts[page] != expected_refs) {
+                return fail("bucket directory reference count mismatch");
+            }
+        }
+        return true;
+    }
+
 private:
     static constexpr std::size_t kBucketCapacity = 4;
     struct Bucket {
@@ -80,7 +126,7 @@ private:
     };
 
     int BucketPage(int key) const {
-        unsigned mask = (1u << global_depth_) - 1u;
+        unsigned mask = (global_depth_ >= 32) ? ~0u : ((1u << global_depth_) - 1u);
         return directory_[static_cast<unsigned>(key) & mask];
     }
     static bool Contains(const Bucket& bucket, int key) {
@@ -106,9 +152,12 @@ private:
         }
         int new_page = next_page_id_++;
         Bucket new_bucket{{}, local + 1};
+        auto bit_set = [&](unsigned value) -> bool {
+            return local >= 0 && local < 32 && (((value >> local) & 1u) != 0u);
+        };
         std::vector<int> staying;
         for (int key : old_bucket.keys) {
-            if ((static_cast<unsigned>(key) >> local) & 1u) {
+            if (bit_set(static_cast<unsigned>(key))) {
                 new_bucket.keys.push_back(key);
             } else {
                 staying.push_back(key);
@@ -118,7 +167,7 @@ private:
         old_bucket.local_depth = local + 1;
         buckets_[new_page] = std::move(new_bucket);
         for (std::size_t i = 0; i < directory_.size(); ++i) {
-            if (directory_[i] == old_page && ((i >> local) & 1u)) {
+            if (directory_[i] == old_page && bit_set(static_cast<unsigned>(i))) {
                 directory_[i] = new_page;
             }
         }
@@ -274,6 +323,73 @@ public:
     long long internal_splits() const { return internal_splits_; }
     long long gets_found() const { return gets_found_; }
     long long range_keys() const { return range_keys_; }
+
+    // Read-only invariant check for testing (emits no page accesses).
+    bool VerifyInvariants(std::string* err = nullptr) const {
+        auto fail = [&](const std::string& msg) {
+            if (err) *err = msg;
+            return false;
+        };
+        if (nodes_.find(root_page_) == nodes_.end()) return fail("missing root");
+        int leaf_depth = -1;
+        std::set<int> reachable_leaves;
+        std::function<bool(int, int, bool, int, bool, int)> dfs =
+            [&](int page, int depth, bool has_lo, int lo, bool has_hi, int hi) -> bool {
+            auto it = nodes_.find(page);
+            if (it == nodes_.end()) return fail("missing node page");
+            const Node& n = it->second;
+            if (n.keys.size() > 4) return fail("node overflow (>4 keys)");
+            for (std::size_t i = 1; i < n.keys.size(); ++i) {
+                if (n.keys[i - 1] >= n.keys[i]) return fail("unsorted or duplicate keys in node");
+            }
+            for (int k : n.keys) {
+                if (has_lo && k < lo) return fail("key below separator lower bound");
+                if (has_hi && k >= hi) return fail("key at/above separator upper bound");
+            }
+            if (n.leaf) {
+                if (!n.children.empty()) return fail("leaf has children");
+                if (leaf_depth == -1) leaf_depth = depth;
+                else if (leaf_depth != depth) return fail("unbalanced leaf depth");
+                reachable_leaves.insert(page);
+                return true;
+            }
+            if (n.children.size() != n.keys.size() + 1) {
+                return fail("internal children count != keys + 1");
+            }
+            for (std::size_t i = 0; i < n.children.size(); ++i) {
+                bool child_has_lo = has_lo || (i > 0);
+                int child_lo = (i > 0) ? (has_lo ? std::max(lo, n.keys[i - 1]) : n.keys[i - 1]) : lo;
+                bool child_has_hi = has_hi || (i < n.keys.size());
+                int child_hi = (i < n.keys.size()) ? (has_hi ? std::min(hi, n.keys[i]) : n.keys[i]) : hi;
+                if (!dfs(n.children[i], depth + 1, child_has_lo, child_lo, child_has_hi, child_hi)) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        if (!dfs(root_page_, 1, false, 0, false, 0)) return false;
+        if (leaf_depth != height()) return fail("height() mismatch");
+
+        // Walk leaf linked list from leftmost leaf and confirm it matches all leaves.
+        int cur = root_page_;
+        while (!nodes_.at(cur).leaf) cur = nodes_.at(cur).children[0];
+        std::set<int> chained_leaves;
+        bool has_prev_key = false;
+        int prev_key = 0;
+        while (cur != -1) {
+            if (!chained_leaves.insert(cur).second) return fail("cycle in next_leaf chain");
+            const Node& leaf = nodes_.at(cur);
+            if (!leaf.leaf) return fail("next_leaf points to non-leaf");
+            for (int k : leaf.keys) {
+                if (has_prev_key && k <= prev_key) return fail("leaf chain keys not strictly ascending");
+                prev_key = k;
+                has_prev_key = true;
+            }
+            cur = leaf.next_leaf;
+        }
+        if (chained_leaves != reachable_leaves) return fail("next_leaf chain skips leaves");
+        return true;
+    }
 
 private:
     struct Node {
