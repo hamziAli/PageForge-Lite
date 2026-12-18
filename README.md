@@ -7,6 +7,8 @@
 
 **PageForge Lite** is a C++17 database storage engine simulator built for **Advanced DBMS (CS342, GIK Institute)**. It simulates a fixed-frame database buffer pool behind a single swappable replacement-policy interface (**LRU**, **Clock**, **LRU-2**, **ARC**) and routes every bucket/node page touch of two in-memory indexes (**Extendible Hash** and **B+Tree**) through the same buffer pool to measure hits, misses, evictions, dirty write-backs, and hit ratios.
 
+**Team Members:** Hamza Ali (`2024203`) &bull; Jazib Shahid (`2024251`) &bull; Faseeh Ansari (`2024198`) &bull; Hanzala Tariq (`2024394`)
+
 ---
 
 ## Table of Contents
@@ -267,8 +269,6 @@ python report/make_report.py        # generates report/report.md & report/report
 - **48-Run Raw Data**: [`results/results.csv`](results/results.csv)
 - **4-Student Viva Preparation Guide**: [`viva prep.pdf`](viva%20prep.pdf)
 - **15-Minute Live Demo Runbook**: [`live demo guide.pdf`](live%20demo%20guide.pdf)
-
-*(Before final submission, fill in your teammates' names and roll numbers in `TEAM` inside [`report/make_report.py`](report/make_report.py) and re-run `python report/make_report.py`.)*
 
 ---
 
