@@ -4,7 +4,7 @@
 
 Hamza Ali - 2024203  
 Jazib Shahid - 2024251  
-Faseeh Ansari - 2024198  
+Faseeh Ansari - 2024172  
 Hanzala Tariq - 2024394
 
 ## 1. Setup and method

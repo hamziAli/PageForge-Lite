@@ -7,7 +7,7 @@
 
 **PageForge Lite** is a C++17 database storage engine simulator built for **Advanced DBMS (CS342, GIK Institute)**. It simulates a fixed-frame database buffer pool behind a single swappable replacement-policy interface (**LRU**, **Clock**, **LRU-2**, **ARC**) and routes every bucket/node page touch of two in-memory indexes (**Extendible Hash** and **B+Tree**) through the same buffer pool to measure hits, misses, evictions, dirty write-backs, and hit ratios.
 
-**Team Members:** Hamza Ali (`2024203`) &bull; Jazib Shahid (`2024251`) &bull; Faseeh Ansari (`2024198`) &bull; Hanzala Tariq (`2024394`)
+**Team Members:** Hamza Ali (`2024203`) &bull; Jazib Shahid (`2024251`) &bull; Faseeh Ansari (`2024172`) &bull; Hanzala Tariq (`2024394`)
 
 ---
 

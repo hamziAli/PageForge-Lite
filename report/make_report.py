@@ -31,7 +31,7 @@ SUB = "Advanced DBMS Project Report (Part 5) - CS342, GIK Institute"
 TEAM = [
     "Hamza Ali - 2024203",
     "Jazib Shahid - 2024251",
-    "Faseeh Ansari - 2024198",
+    "Faseeh Ansari - 2024172",
     "Hanzala Tariq - 2024394",
 ]
 
