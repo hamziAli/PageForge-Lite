@@ -265,7 +265,7 @@ python report/make_report.py        # generates report/report.md & report/report
 
 ## Deliverables & Viva Guides
 
-- **Experiment Report (5 pages)**: [`report/report.pdf`](report/report.pdf) ([source](report/report.md), [generator](report/make_report.py))
+- **Experiment Report (IEEE two-column, 5 pages + Appendices)**: [`report/report.pdf`](report/report.pdf) ([source](report/report.md), [generator](report/make_report.py))
 - **48-Run Raw Data**: [`results/results.csv`](results/results.csv)
 - **4-Student Viva Preparation Guide**: [`viva prep.pdf`](viva%20prep.pdf)
 - **15-Minute Live Demo Runbook**: [`live demo guide.pdf`](live%20demo%20guide.pdf)
